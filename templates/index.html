@@ -10,7 +10,10 @@
   <div class="container">
     <header class="doc-header">
       <div class="doc-title-row">
-        <h1>Path Traversal Cheatsheet &amp; Practice Lab</h1>
+        <div>
+          <h1>Path Traversal Cheatsheet &amp; Practice Lab</h1>
+          <p class="author-meta">Tran Gia Kiet · MSSV: <code>24110103</code></p>
+        </div>
         <span class="badge badge-neutral">127.0.0.1:5000 · Local Lab</span>
       </div>
       <p class="lead">
@@ -20,7 +23,9 @@
       <div class="env-strip">
         <div>
           <span class="env-label">Public root (<code>UPLOAD_DIR</code>):</span>
-          {% for name in public_files %}<code>uploads/{{ name }}</code>{% endfor %}
+          {% for name in public_files %}
+          <a href="/download?file={{ name | urlencode }}" class="file-link" title="Download {{ name }} via /download">uploads/{{ name }} ⬇</a>
+          {% endfor %}
         </div>
         <div>
           <span class="env-label">Protected target (<code>SECRET_DIR</code>):</span>
@@ -67,7 +72,8 @@
                   placeholder="e.g. public.txt or ../lab-secret/secret.txt"
                 >
                 <button type="submit" class="btn btn-primary">Run</button>
-                <button type="button" class="btn btn-outline" id="compare-btn">Compare All 4</button>
+                <a href="/download?file=public.txt" id="direct-link" class="btn btn-outline">Download</a>
+                <button type="button" class="btn btn-ghost" id="compare-btn">Compare All 4</button>
               </div>
             </div>
           </div>
@@ -76,7 +82,6 @@
             <span class="muted">HTTP preview:</span>
             <code id="request-line">GET /download?file=public.txt HTTP/1.1</code>
             <button type="button" class="link-btn" id="copy-http-btn">Copy Burp Request</button>
-            <a href="/download?file=public.txt" id="direct-link" class="link-btn" target="_blank" rel="noopener">Open Direct ↗</a>
           </div>
         </form>
 
@@ -130,8 +135,9 @@
               </td>
               <td><code>(UPLOAD_DIR / filename).resolve()</code></td>
               <td>Joins user input directly and resolves symlinks/<code>..</code> without checking if the target stays inside <code>uploads/</code>.</td>
-              <td>
-                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/download" data-payload="../lab-secret/secret.txt">Try Attack</button>
+              <td class="btn-cell">
+                <a href="/download?file=public.txt" class="btn btn-sm btn-outline">Download</a>
+                <button type="button" class="btn btn-sm btn-ghost try-btn" data-endpoint="/download" data-payload="../lab-secret/secret.txt">Try Attack</button>
               </td>
             </tr>
             <tr>
@@ -141,8 +147,9 @@
               </td>
               <td><code>is_unsafe_filename()</code> + <code>target.relative_to(root)</code></td>
               <td>Rejects <code>..</code>, leading <code>/</code>, drive prefixes, and null bytes (<code>400</code>); also verifies canonical path stays under <code>UPLOAD_DIR</code> (<code>403</code>).</td>
-              <td>
-                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/safe-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
+              <td class="btn-cell">
+                <a href="/safe-download?file=public.txt" class="btn btn-sm btn-outline">Download</a>
+                <button type="button" class="btn btn-sm btn-ghost try-btn" data-endpoint="/safe-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
               </td>
             </tr>
             <tr>
@@ -152,8 +159,9 @@
               </td>
               <td><code>if filename not in ALLOWED_FILES: abort(404)</code></td>
               <td>Restricts downloads strictly to predefined filenames (<code>public.txt</code>) before running path validation.</td>
-              <td>
-                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/allowlist-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
+              <td class="btn-cell">
+                <a href="/allowlist-download?file=public.txt" class="btn btn-sm btn-outline">Download</a>
+                <button type="button" class="btn btn-sm btn-ghost try-btn" data-endpoint="/allowlist-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
               </td>
             </tr>
             <tr>
@@ -163,8 +171,9 @@
               </td>
               <td><code>FILE_ID_MAP.get(file_id)</code> + <code>relative_to(root)</code></td>
               <td>Client never supplies a filename or path—only an opaque server-mapped ID (<code>public-001</code>).</td>
-              <td>
-                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/files-by-id/" data-payload="public-001">Test Valid ID</button>
+              <td class="btn-cell">
+                <a href="/files-by-id/public-001" class="btn btn-sm btn-outline">Download</a>
+                <button type="button" class="btn btn-sm btn-ghost try-btn" data-endpoint="/files-by-id/" data-payload="public-001">Test ID</button>
               </td>
             </tr>
           </tbody>

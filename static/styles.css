@@ -76,6 +76,13 @@ code {
   letter-spacing: -0.02em;
 }
 
+.author-meta {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
 .lead {
   margin: 8px 0 16px;
   color: var(--text-muted);
@@ -251,6 +258,10 @@ input[type="text"]:focus {
 
 /* Buttons */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   height: 38px;
   padding: 0 14px;
   border-radius: 6px;
@@ -260,6 +271,22 @@ input[type="text"]:focus {
   border: 1px solid transparent;
   white-space: nowrap;
   transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.file-link {
+  font-family: var(--mono);
+  font-size: 0.84em;
+  color: var(--primary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  text-decoration: none;
+}
+
+.file-link:hover {
+  border-color: var(--primary);
+  text-decoration: underline;
 }
 
 .btn-sm {
