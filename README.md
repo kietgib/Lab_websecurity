@@ -3,14 +3,14 @@
 This is an intentionally vulnerable Flask application for learning with Burp Suite.
 It binds only to `127.0.0.1` and uses dummy files. Do not expose it to your LAN or the internet.
 
-## 1. Start the lab (Windows PowerShell)
+## 1. Start the lab (Linux)
 
-```powershell
+```bash
 cd path_traversal_lab
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-py app.py
+python app.py
 ```
 
 Open `http://127.0.0.1:5000`.
@@ -66,7 +66,7 @@ it remains inside the `uploads` directory.
 
 Press `Ctrl+C` in the terminal, then deactivate the virtual environment:
 
-```powershell
+```bash
 deactivate
 ```
 
