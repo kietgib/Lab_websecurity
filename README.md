@@ -77,3 +77,9 @@ deactivate
 - The vulnerable route is intentionally unsafe and must never be deployed.
 - A 404 can occur if the path depth or folder layout differs; inspect the request and response
   in Repeater rather than assuming every failure means the vulnerability is absent.
+
+## Information 
+```
+Student name: Tran Gia Kiet
+ID student: 24110103
+```
