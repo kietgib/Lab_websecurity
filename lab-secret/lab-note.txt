@@ -1,0 +1,2 @@
+TRAINING SECRET: Path traversal reached a file outside uploads.
+This is dummy data created only for this local exercise.
