@@ -1,5 +1,5 @@
 from pathlib import Path
-from flask import Flask, request, send_file, abort
+from flask import Flask, request, send_file, abort, render_template
 import re
 
 app = Flask(__name__)
@@ -139,19 +139,22 @@ def download_by_id(file_id):
 
 
 
+def list_directory_files(directory):
+    """Return sorted regular filenames inside a lab directory."""
+    if not directory.is_dir():
+        return []
+    return sorted(p.name for p in directory.iterdir() if p.is_file())
+
+
 @app.get("/")
 def index():
-    return """
-    <h2>Path Traversal Security Lab</h2>
-
-    <h3>Vulnerable Endpoints</h3>
-    <p><a href="/download?file=public.txt">
-    Download</a></p>
-
-    <h3>Protected Endpoints</h3>
-    <p><a href="/safe-download?file=public.txt">
-    Safe Download</a></p>
-    """
+    return render_template(
+        "index.html",
+        public_files=list_directory_files(UPLOAD_DIR),
+        secret_files=list_directory_files(SECRET_DIR),
+        allowed_files=sorted(ALLOWED_FILES),
+        file_ids=sorted(FILE_ID_MAP.keys()),
+    )
 
 if __name__ == "__main__":
 

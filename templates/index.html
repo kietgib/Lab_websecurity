@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Path Traversal Security Lab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">PT</div>
+        <div>
+          <h1>Path Traversal Security Lab</h1>
+          <p class="subtitle">Local Flask &amp; Burp Suite demonstration comparing vulnerable file resolution against layered defenses.</p>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill pill-info">Host: 127.0.0.1:5000</span>
+        <span class="pill pill-warn">Local Training Only</span>
+      </div>
+    </header>
+
+    <section class="overview-grid" aria-label="Lab filesystem overview">
+      <article class="card">
+        <div class="card-header">
+          <span class="tag tag-safe">Public Root</span>
+          <h2>uploads/</h2>
+        </div>
+        <p class="card-desc">Intended download directory (<code>UPLOAD_DIR</code>). Protected routes must keep all resolved paths inside this folder.</p>
+        <ul class="file-list">
+          {% for name in public_files %}
+          <li><code>{{ name }}</code><span class="badge-muted">public</span></li>
+          {% else %}
+          <li><span class="badge-muted">No files found</span></li>
+          {% endfor %}
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="tag tag-danger">Restricted Target</span>
+          <h2>lab-secret/</h2>
+        </div>
+        <p class="card-desc">Sibling directory outside <code>uploads/</code> (<code>SECRET_DIR</code>). Never meant to be reachable through download endpoints.</p>
+        <ul class="file-list">
+          {% for name in secret_files %}
+          <li><code>../lab-secret/{{ name }}</code><span class="badge-danger">sensitive</span></li>
+          {% else %}
+          <li><span class="badge-muted">No files found</span></li>
+          {% endfor %}
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="tag tag-info">Server Controls</span>
+          <h2>Allowlist &amp; File IDs</h2>
+        </div>
+        <p class="card-desc">Predefined rules enforced by Fix 2 (<code>ALLOWED_FILES</code>) and Fix 3 (<code>FILE_ID_MAP</code>).</p>
+        <div class="meta-pairs">
+          <div>
+            <span class="meta-label">ALLOWED_FILES</span>
+            <div class="inline-chips">
+              {% for name in allowed_files %}
+              <code>{{ name }}</code>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <span class="meta-label">FILE_ID_MAP</span>
+            <div class="inline-chips">
+              {% for fid in file_ids %}
+              <code>{{ fid }}</code>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <main class="workspace-grid">
+      <section class="card panel-controls" aria-label="Interactive endpoint tester">
+        <div class="panel-head">
+          <div>
+            <h2>Interactive Request Tester</h2>
+            <p class="card-desc">Select an endpoint and payload to test live against the Flask backend or open directly for Burp Suite interception.</p>
+          </div>
+        </div>
+
+        <div class="endpoint-selector" role="radiogroup" aria-label="Backend endpoints">
+          <button type="button" class="endpoint-btn active" data-endpoint="/download" data-mode="query" data-kind="vulnerable">
+            <span class="ep-top">
+              <code>GET /download</code>
+              <span class="tag tag-danger">Vulnerable</span>
+            </span>
+            <span class="ep-sub">Direct <code>(UPLOAD_DIR / filename).resolve()</code> without boundary checks</span>
+          </button>
+
+          <button type="button" class="endpoint-btn" data-endpoint="/safe-download" data-mode="query" data-kind="protected">
+            <span class="ep-top">
+              <code>GET /safe-download</code>
+              <span class="tag tag-safe">Fix 1 + 4</span>
+            </span>
+            <span class="ep-sub">Rejects <code>..</code> / absolute paths &amp; enforces <code>target.relative_to(root)</code></span>
+          </button>
+
+          <button type="button" class="endpoint-btn" data-endpoint="/allowlist-download" data-mode="query" data-kind="protected">
+            <span class="ep-top">
+              <code>GET /allowlist-download</code>
+              <span class="tag tag-safe">Fix 2</span>
+            </span>
+            <span class="ep-sub">Checks <code>filename in ALLOWED_FILES</code> before path validation</span>
+          </button>
+
+          <button type="button" class="endpoint-btn" data-endpoint="/files-by-id/" data-mode="path" data-kind="protected">
+            <span class="ep-top">
+              <code>GET /files-by-id/&lt;file_id&gt;</code>
+              <span class="tag tag-safe">Fix 3</span>
+            </span>
+            <span class="ep-sub">Resolves opaque ID via <code>FILE_ID_MAP</code>; user never sends file paths</span>
+          </button>
+        </div>
+
+        <form id="tester-form" class="tester-form">
+          <label for="payload-input" id="payload-label">Query parameter: <code>?file=</code></label>
+          <div class="input-row">
+            <input
+              type="text"
+              id="payload-input"
+              name="payload"
+              value="public.txt"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="e.g. public.txt or ../lab-secret/secret.txt"
+            >
+            <button type="submit" class="btn btn-primary" id="send-btn">Send Request</button>
+          </div>
+
+          <div class="preset-group">
+            <span class="preset-title">Quick Payloads:</span>
+            <div class="preset-chips" id="preset-chips">
+              <button type="button" class="chip" data-payload="public.txt">Normal: public.txt</button>
+              <button type="button" class="chip chip-danger" data-payload="../lab-secret/secret.txt">Traversal: ../lab-secret/secret.txt</button>
+              <button type="button" class="chip chip-danger" data-payload="../lab-secret/lab-note.txt">Traversal: ../lab-secret/lab-note.txt</button>
+              <button type="button" class="chip chip-warn" data-payload="..\lab-secret\secret.txt">Backslash: ..\lab-secret\secret.txt</button>
+              <button type="button" class="chip" data-payload="public-001" data-for-mode="path">Valid ID: public-001</button>
+              <button type="button" class="chip chip-warn" data-payload="secret-001" data-for-mode="path">Unknown ID: secret-001</button>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="btn btn-secondary" id="compare-btn">Compare Across All 4 Endpoints</button>
+            <a href="/download?file=public.txt" id="direct-link" class="btn btn-ghost" target="_blank" rel="noopener">Open / Download Directly ↗</a>
+          </div>
+        </form>
+      </section>
+
+      <section class="card panel-inspector" aria-label="HTTP response inspector">
+        <div class="panel-head inspector-head">
+          <div>
+            <h2>Response Inspector</h2>
+            <p class="card-desc">Live HTTP response from Flask along with Burp Suite Repeater request format.</p>
+          </div>
+          <span class="http-badge badge-neutral" id="status-badge">READY</span>
+        </div>
+
+        <div class="request-preview">
+          <div class="box-label">
+            <span>HTTP Request</span>
+            <button type="button" class="copy-btn" id="copy-http-btn">Copy</button>
+          </div>
+          <pre id="raw-request">GET /download?file=public.txt HTTP/1.1
+Host: 127.0.0.1:5000
+Connection: close</pre>
+        </div>
+
+        <div class="response-meta" id="response-meta">
+          <div><span>Target URL</span><code id="meta-url">/download?file=public.txt</code></div>
+          <div><span>Content-Type</span><code id="meta-type">—</code></div>
+          <div><span>Content-Disposition</span><code id="meta-disp">—</code></div>
+          <div><span>Latency</span><code id="meta-time">—</code></div>
+        </div>
+
+        <div class="response-body-box">
+          <div class="box-label">
+            <span>Response Body / Error Detail</span>
+            <span id="security-verdict" class="verdict-text">Send a request to inspect behavior</span>
+          </div>
+          <pre id="response-body">Click "Send Request" or choose a preset payload to test the selected endpoint.</pre>
+        </div>
+      </section>
+    </main>
+
+    <section class="card comparison-section" aria-label="All endpoints comparison">
+      <div class="panel-head">
+        <div>
+          <h2>Side-by-Side Endpoint Matrix</h2>
+          <p class="card-desc">Test the current input against every route in <code>app.py</code> simultaneously to demonstrate defense-in-depth.</p>
+        </div>
+        <span class="meta-label" id="matrix-payload-label">Payload: <code>public.txt</code></span>
+      </div>
+      <div class="table-wrap">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th>Endpoint</th>
+              <th>Defense Mechanism</th>
+              <th>HTTP Status</th>
+              <th>Outcome</th>
+              <th>Preview</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body">
+            <tr>
+              <td><code>GET /download?file=...</code></td>
+              <td>None (<code>(UPLOAD_DIR / filename).resolve()</code>)</td>
+              <td><span class="http-badge badge-neutral">—</span></td>
+              <td>Not run</td>
+              <td class="preview-cell">—</td>
+            </tr>
+            <tr>
+              <td><code>GET /safe-download?file=...</code></td>
+              <td><code>is_unsafe_filename()</code> + <code>relative_to(root)</code></td>
+              <td><span class="http-badge badge-neutral">—</span></td>
+              <td>Not run</td>
+              <td class="preview-cell">—</td>
+            </tr>
+            <tr>
+              <td><code>GET /allowlist-download?file=...</code></td>
+              <td><code>ALLOWED_FILES</code> + <code>validate_file_path()</code></td>
+              <td><span class="http-badge badge-neutral">—</span></td>
+              <td>Not run</td>
+              <td class="preview-cell">—</td>
+            </tr>
+            <tr>
+              <td><code>GET /files-by-id/&lt;file_id&gt;</code></td>
+              <td><code>FILE_ID_MAP</code> lookup + <code>relative_to(root)</code></td>
+              <td><span class="http-badge badge-neutral">—</span></td>
+              <td>Not run</td>
+              <td class="preview-cell">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
