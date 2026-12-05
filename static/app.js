@@ -1,29 +1,37 @@
 (function () {
-  const endpointButtons = Array.from(document.querySelectorAll(".endpoint-btn"));
+  const endpointSelect = document.getElementById("endpoint-select");
   const payloadInput = document.getElementById("payload-input");
   const payloadLabel = document.getElementById("payload-label");
   const testerForm = document.getElementById("tester-form");
-  const presetChips = Array.from(document.querySelectorAll(".chip"));
   const compareBtn = document.getElementById("compare-btn");
   const directLink = document.getElementById("direct-link");
   const copyHttpBtn = document.getElementById("copy-http-btn");
+  const requestLineEl = document.getElementById("request-line");
 
   const statusBadge = document.getElementById("status-badge");
-  const rawRequestEl = document.getElementById("raw-request");
-  const metaUrlEl = document.getElementById("meta-url");
-  const metaTypeEl = document.getElementById("meta-type");
-  const metaDispEl = document.getElementById("meta-disp");
-  const metaTimeEl = document.getElementById("meta-time");
+  const responseMetaEl = document.getElementById("response-meta");
   const responseBodyEl = document.getElementById("response-body");
   const securityVerdictEl = document.getElementById("security-verdict");
+
+  const matrixWrapper = document.getElementById("matrix-wrapper");
   const matrixPayloadLabel = document.getElementById("matrix-payload-label");
   const matrixBody = document.getElementById("matrix-body");
 
-  let selectedEndpoint = {
-    endpoint: "/download",
-    mode: "query",
-    kind: "vulnerable",
-  };
+  const MATRIX_ENDPOINTS = [
+    { label: "GET /download?file=...", endpoint: "/download", mode: "query", kind: "vulnerable" },
+    { label: "GET /safe-download?file=...", endpoint: "/safe-download", mode: "query", kind: "protected" },
+    { label: "GET /allowlist-download?file=...", endpoint: "/allowlist-download", mode: "query", kind: "protected" },
+    { label: "GET /files-by-id/<file_id>", endpoint: "/files-by-id/", mode: "path", kind: "protected" },
+  ];
+
+  function getSelectedEndpoint() {
+    const opt = endpointSelect.options[endpointSelect.selectedIndex];
+    return {
+      endpoint: opt.value,
+      mode: opt.dataset.mode,
+      kind: opt.dataset.kind,
+    };
+  }
 
   function buildTargetUrl(endpoint, mode, value) {
     const trimmed = value.trim();
@@ -44,21 +52,17 @@
   }
 
   function updateRequestPreview() {
-    const value = payloadInput.value;
-    const url = buildTargetUrl(selectedEndpoint.endpoint, selectedEndpoint.mode, value);
+    const current = getSelectedEndpoint();
+    const url = buildTargetUrl(current.endpoint, current.mode, payloadInput.value);
 
     payloadLabel.innerHTML =
-      selectedEndpoint.mode === "path"
-        ? "Path parameter: <code>/files-by-id/&lt;file_id&gt;</code>"
-        : "Query parameter: <code>?file=</code>";
+      current.mode === "path"
+        ? "Path parameter <code>&lt;file_id&gt;</code>"
+        : "Parameter <code>?file=</code>";
 
-    rawRequestEl.textContent =
-      `GET ${url} HTTP/1.1\n` +
-      `Host: ${window.location.host || "127.0.0.1:5000"}\n` +
-      `Connection: close`;
-
+    requestLineEl.textContent = `GET ${url} HTTP/1.1`;
     directLink.href = url;
-    metaUrlEl.textContent = url;
+    responseMetaEl.textContent = `URL: ${url}`;
   }
 
   function extractReadableBody(rawText, contentType) {
@@ -83,18 +87,15 @@
     const res = await fetch(url, { method: "GET" });
     const elapsedMs = Math.round(performance.now() - start);
     const contentType = res.headers.get("Content-Type") || "—";
-    const disposition = res.headers.get("Content-Disposition") || "—";
     const rawText = await res.text();
-    const readableBody = extractReadableBody(rawText, contentType);
+    const body = extractReadableBody(rawText, contentType);
 
     return {
       url,
       status: res.status,
       statusText: res.statusText,
-      contentType,
-      disposition,
       elapsedMs,
-      body: readableBody,
+      body,
     };
   }
 
@@ -104,7 +105,7 @@
       return {
         badgeClass: "badge-exposed",
         verdictClass: "verdict-danger",
-        verdict: "EXPOSED: Path traversal returned file outside uploads/",
+        verdict: "EXPOSED: Path traversal succeeded and returned a file outside uploads/.",
         outcome: "Exposed (Traversal Succeeded)",
       };
     }
@@ -113,14 +114,14 @@
         return {
           badgeClass: "badge-exposed",
           verdictClass: "verdict-danger",
-          verdict: "WARNING: Unexpected 200 on protected endpoint",
+          verdict: "WARNING: Unexpected 200 on protected endpoint.",
           outcome: "Unexpected 200",
         };
       }
       return {
         badgeClass: "badge-ok",
         verdictClass: "verdict-safe",
-        verdict: "200 OK: Authorized file served",
+        verdict: "200 OK: Authorized file served.",
         outcome: "Served Authorized File",
       };
     }
@@ -128,83 +129,44 @@
       return {
         badgeClass: "badge-blocked",
         verdictClass: "verdict-safe",
-        verdict: `BLOCKED (${status}): Request rejected by server check`,
+        verdict: `BLOCKED (${status}): Server rejected the request.`,
         outcome: `Blocked (${status})`,
       };
     }
     return {
       badgeClass: "badge-error",
-      verdictClass: "verdict-text",
-      verdict: `HTTP ${status}: File not found or unhandled error`,
+      verdictClass: "verdict",
+      verdict: `HTTP ${status}: File not found or unhandled error.`,
       outcome: `Error (${status})`,
     };
   }
 
   async function runSingleTest() {
+    const current = getSelectedEndpoint();
     const payload = payloadInput.value;
     updateRequestPreview();
 
     statusBadge.className = "http-badge badge-neutral";
-    statusBadge.textContent = "SENDING...";
+    statusBadge.textContent = "RUNNING...";
 
     try {
-      const result = await executeRequest(
-        selectedEndpoint.endpoint,
-        selectedEndpoint.mode,
-        payload
-      );
-      const verdict = classifyResult(selectedEndpoint.kind, result.status, payload);
+      const result = await executeRequest(current.endpoint, current.mode, payload);
+      const verdict = classifyResult(current.kind, result.status, payload);
 
       statusBadge.className = `http-badge ${verdict.badgeClass}`;
       statusBadge.textContent = `${result.status} ${result.statusText}`.trim();
-
-      metaUrlEl.textContent = result.url;
-      metaTypeEl.textContent = result.contentType;
-      metaDispEl.textContent = result.disposition;
-      metaTimeEl.textContent = `${result.elapsedMs} ms`;
+      responseMetaEl.textContent = `URL: ${result.url} · ${result.elapsedMs} ms`;
       responseBodyEl.textContent = result.body;
-
-      securityVerdictEl.className = `verdict-text ${verdict.verdictClass}`;
+      securityVerdictEl.className = `verdict ${verdict.verdictClass}`;
       securityVerdictEl.textContent = verdict.verdict;
     } catch (err) {
       statusBadge.className = "http-badge badge-error";
-      statusBadge.textContent = "NETWORK ERROR";
+      statusBadge.textContent = "ERROR";
       responseBodyEl.textContent = String(err);
-      securityVerdictEl.className = "verdict-text verdict-danger";
-      securityVerdictEl.textContent = "Failed to reach backend";
+      securityVerdictEl.className = "verdict verdict-danger";
+      securityVerdictEl.textContent = "Failed to connect to Flask backend.";
     }
   }
-
-  const MATRIX_ENDPOINTS = [
-    {
-      label: "GET /download?file=...",
-      endpoint: "/download",
-      mode: "query",
-      kind: "vulnerable",
-      defense: "None (<code>(UPLOAD_DIR / filename).resolve()</code>)",
-    },
-    {
-      label: "GET /safe-download?file=...",
-      endpoint: "/safe-download",
-      mode: "query",
-      kind: "protected",
-      defense: "<code>is_unsafe_filename()</code> + <code>relative_to(root)</code>",
-    },
-    {
-      label: "GET /allowlist-download?file=...",
-      endpoint: "/allowlist-download",
-      mode: "query",
-      kind: "protected",
-      defense: "<code>ALLOWED_FILES</code> + <code>validate_file_path()</code>",
-    },
-    {
-      label: "GET /files-by-id/&lt;file_id&gt;",
-      endpoint: "/files-by-id/",
-      mode: "path",
-      kind: "protected",
-      defense: "<code>FILE_ID_MAP</code> lookup + <code>relative_to(root)</code>",
-    },
-  ];
 
   function escapeHtml(text) {
     return text
@@ -215,7 +177,8 @@
 
   async function runComparisonMatrix() {
     const payload = payloadInput.value;
-    matrixPayloadLabel.innerHTML = `Payload: <code>${escapeHtml(payload || "(empty)")}</code>`;
+    matrixWrapper.hidden = false;
+    matrixPayloadLabel.innerHTML = `Input: <code>${escapeHtml(payload || "(empty)")}</code>`;
 
     const results = await Promise.all(
       MATRIX_ENDPOINTS.map(async (ep) => {
@@ -238,8 +201,7 @@
         const preview = escapeHtml(res.body.replace(/\s+/g, " ").trim());
         return `
           <tr>
-            <td><code>${ep.label}</code></td>
-            <td>${ep.defense}</td>
+            <td><code>${escapeHtml(ep.label)}</code></td>
             <td><span class="http-badge ${verdict.badgeClass}">${res.status}</span></td>
             <td>${escapeHtml(verdict.outcome)}</td>
             <td class="preview-cell" title="${preview}">${preview}</td>
@@ -249,41 +211,14 @@
       .join("");
   }
 
-  endpointButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      endpointButtons.forEach((item) => item.classList.remove("active"));
-      btn.classList.add("active");
-
-      const prevMode = selectedEndpoint.mode;
-      selectedEndpoint = {
-        endpoint: btn.dataset.endpoint,
-        mode: btn.dataset.mode,
-        kind: btn.dataset.kind,
-      };
-
-      if (prevMode !== selectedEndpoint.mode) {
-        if (selectedEndpoint.mode === "path" && payloadInput.value === "public.txt") {
-          payloadInput.value = "public-001";
-        } else if (selectedEndpoint.mode === "query" && payloadInput.value === "public-001") {
-          payloadInput.value = "public.txt";
-        }
-      }
-
-      updateRequestPreview();
-    });
-  });
-
-  presetChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const targetMode = chip.dataset.forMode;
-      if (targetMode === "path" && selectedEndpoint.mode !== "path") {
-        const pathBtn = endpointButtons.find((b) => b.dataset.mode === "path");
-        pathBtn?.click();
-      }
-      payloadInput.value = chip.dataset.payload;
-      updateRequestPreview();
-      runSingleTest();
-    });
+  endpointSelect.addEventListener("change", () => {
+    const current = getSelectedEndpoint();
+    if (current.mode === "path" && payloadInput.value === "public.txt") {
+      payloadInput.value = "public-001";
+    } else if (current.mode === "query" && payloadInput.value === "public-001") {
+      payloadInput.value = "public.txt";
+    }
+    updateRequestPreview();
   });
 
   payloadInput.addEventListener("input", updateRequestPreview);
@@ -297,15 +232,40 @@
     runComparisonMatrix();
   });
 
+  document.querySelectorAll(".try-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      endpointSelect.value = btn.dataset.endpoint;
+      payloadInput.value = btn.dataset.payload;
+      updateRequestPreview();
+      runSingleTest();
+      document.getElementById("playground").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  document.querySelectorAll(".compare-row-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      payloadInput.value = btn.dataset.payload;
+      updateRequestPreview();
+      runComparisonMatrix();
+      document.getElementById("playground").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
   copyHttpBtn.addEventListener("click", async () => {
+    const current = getSelectedEndpoint();
+    const url = buildTargetUrl(current.endpoint, current.mode, payloadInput.value);
+    const rawHttp =
+      `GET ${url} HTTP/1.1\n` +
+      `Host: ${window.location.host || "127.0.0.1:5000"}\n` +
+      `Connection: close`;
     try {
-      await navigator.clipboard.writeText(rawRequestEl.textContent);
+      await navigator.clipboard.writeText(rawHttp);
       copyHttpBtn.textContent = "Copied!";
       setTimeout(() => {
-        copyHttpBtn.textContent = "Copy";
+        copyHttpBtn.textContent = "Copy Burp Request";
       }, 1200);
     } catch (_) {
-      copyHttpBtn.textContent = "Failed";
+      copyHttpBtn.textContent = "Copy failed";
     }
   });
 

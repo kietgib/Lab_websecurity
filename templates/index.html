@@ -3,246 +3,268 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Path Traversal Security Lab</title>
+  <title>Path Traversal Cheatsheet &amp; Lab</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
-  <div class="page-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge" aria-hidden="true">PT</div>
-        <div>
-          <h1>Path Traversal Security Lab</h1>
-          <p class="subtitle">Local Flask &amp; Burp Suite demonstration comparing vulnerable file resolution against layered defenses.</p>
-        </div>
+  <div class="container">
+    <header class="doc-header">
+      <div class="doc-title-row">
+        <h1>Path Traversal Cheatsheet &amp; Practice Lab</h1>
+        <span class="badge badge-neutral">127.0.0.1:5000 · Local Lab</span>
       </div>
-      <div class="status-pills">
-        <span class="pill pill-info">Host: 127.0.0.1:5000</span>
-        <span class="pill pill-warn">Local Training Only</span>
+      <p class="lead">
+        A compact reference and hands-on sandbox based on <code>app.py</code>. Read each attack vector or defense rule below, then click <strong>Run</strong> to test it live against the Flask server.
+      </p>
+
+      <div class="env-strip">
+        <div>
+          <span class="env-label">Public root (<code>UPLOAD_DIR</code>):</span>
+          {% for name in public_files %}<code>uploads/{{ name }}</code>{% endfor %}
+        </div>
+        <div>
+          <span class="env-label">Protected target (<code>SECRET_DIR</code>):</span>
+          {% for name in secret_files %}<code>lab-secret/{{ name }}</code>{% endfor %}
+        </div>
+        <div>
+          <span class="env-label">Allowlist:</span>
+          {% for name in allowed_files %}<code>{{ name }}</code>{% endfor %}
+          <span class="env-sep">·</span>
+          <span class="env-label">File IDs:</span>
+          {% for fid in file_ids %}<code>{{ fid }}</code>{% endfor %}
+        </div>
       </div>
     </header>
 
-    <section class="overview-grid" aria-label="Lab filesystem overview">
-      <article class="card">
-        <div class="card-header">
-          <span class="tag tag-safe">Public Root</span>
-          <h2>uploads/</h2>
-        </div>
-        <p class="card-desc">Intended download directory (<code>UPLOAD_DIR</code>). Protected routes must keep all resolved paths inside this folder.</p>
-        <ul class="file-list">
-          {% for name in public_files %}
-          <li><code>{{ name }}</code><span class="badge-muted">public</span></li>
-          {% else %}
-          <li><span class="badge-muted">No files found</span></li>
-          {% endfor %}
-        </ul>
-      </article>
+    <section class="section" id="playground">
+      <div class="section-head">
+        <h2>1. Interactive Sandbox</h2>
+        <span class="http-badge badge-neutral" id="status-badge">READY</span>
+      </div>
 
-      <article class="card">
-        <div class="card-header">
-          <span class="tag tag-danger">Restricted Target</span>
-          <h2>lab-secret/</h2>
-        </div>
-        <p class="card-desc">Sibling directory outside <code>uploads/</code> (<code>SECRET_DIR</code>). Never meant to be reachable through download endpoints.</p>
-        <ul class="file-list">
-          {% for name in secret_files %}
-          <li><code>../lab-secret/{{ name }}</code><span class="badge-danger">sensitive</span></li>
-          {% else %}
-          <li><span class="badge-muted">No files found</span></li>
-          {% endfor %}
-        </ul>
-      </article>
-
-      <article class="card">
-        <div class="card-header">
-          <span class="tag tag-info">Server Controls</span>
-          <h2>Allowlist &amp; File IDs</h2>
-        </div>
-        <p class="card-desc">Predefined rules enforced by Fix 2 (<code>ALLOWED_FILES</code>) and Fix 3 (<code>FILE_ID_MAP</code>).</p>
-        <div class="meta-pairs">
-          <div>
-            <span class="meta-label">ALLOWED_FILES</span>
-            <div class="inline-chips">
-              {% for name in allowed_files %}
-              <code>{{ name }}</code>
-              {% endfor %}
+      <div class="sandbox-box">
+        <form id="tester-form" class="sandbox-form">
+          <div class="form-grid">
+            <div class="field">
+              <label for="endpoint-select">Endpoint</label>
+              <select id="endpoint-select">
+                <option value="/download" data-mode="query" data-kind="vulnerable">GET /download?file= (Vulnerable)</option>
+                <option value="/safe-download" data-mode="query" data-kind="protected">GET /safe-download?file= (Fix 1 + 4)</option>
+                <option value="/allowlist-download" data-mode="query" data-kind="protected">GET /allowlist-download?file= (Fix 2: Allowlist)</option>
+                <option value="/files-by-id/" data-mode="path" data-kind="protected">GET /files-by-id/&lt;file_id&gt; (Fix 3: ID Map)</option>
+              </select>
             </div>
-          </div>
-          <div>
-            <span class="meta-label">FILE_ID_MAP</span>
-            <div class="inline-chips">
-              {% for fid in file_ids %}
-              <code>{{ fid }}</code>
-              {% endfor %}
-            </div>
-          </div>
-        </div>
-      </article>
-    </section>
 
-    <main class="workspace-grid">
-      <section class="card panel-controls" aria-label="Interactive endpoint tester">
-        <div class="panel-head">
-          <div>
-            <h2>Interactive Request Tester</h2>
-            <p class="card-desc">Select an endpoint and payload to test live against the Flask backend or open directly for Burp Suite interception.</p>
-          </div>
-        </div>
-
-        <div class="endpoint-selector" role="radiogroup" aria-label="Backend endpoints">
-          <button type="button" class="endpoint-btn active" data-endpoint="/download" data-mode="query" data-kind="vulnerable">
-            <span class="ep-top">
-              <code>GET /download</code>
-              <span class="tag tag-danger">Vulnerable</span>
-            </span>
-            <span class="ep-sub">Direct <code>(UPLOAD_DIR / filename).resolve()</code> without boundary checks</span>
-          </button>
-
-          <button type="button" class="endpoint-btn" data-endpoint="/safe-download" data-mode="query" data-kind="protected">
-            <span class="ep-top">
-              <code>GET /safe-download</code>
-              <span class="tag tag-safe">Fix 1 + 4</span>
-            </span>
-            <span class="ep-sub">Rejects <code>..</code> / absolute paths &amp; enforces <code>target.relative_to(root)</code></span>
-          </button>
-
-          <button type="button" class="endpoint-btn" data-endpoint="/allowlist-download" data-mode="query" data-kind="protected">
-            <span class="ep-top">
-              <code>GET /allowlist-download</code>
-              <span class="tag tag-safe">Fix 2</span>
-            </span>
-            <span class="ep-sub">Checks <code>filename in ALLOWED_FILES</code> before path validation</span>
-          </button>
-
-          <button type="button" class="endpoint-btn" data-endpoint="/files-by-id/" data-mode="path" data-kind="protected">
-            <span class="ep-top">
-              <code>GET /files-by-id/&lt;file_id&gt;</code>
-              <span class="tag tag-safe">Fix 3</span>
-            </span>
-            <span class="ep-sub">Resolves opaque ID via <code>FILE_ID_MAP</code>; user never sends file paths</span>
-          </button>
-        </div>
-
-        <form id="tester-form" class="tester-form">
-          <label for="payload-input" id="payload-label">Query parameter: <code>?file=</code></label>
-          <div class="input-row">
-            <input
-              type="text"
-              id="payload-input"
-              name="payload"
-              value="public.txt"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="e.g. public.txt or ../lab-secret/secret.txt"
-            >
-            <button type="submit" class="btn btn-primary" id="send-btn">Send Request</button>
-          </div>
-
-          <div class="preset-group">
-            <span class="preset-title">Quick Payloads:</span>
-            <div class="preset-chips" id="preset-chips">
-              <button type="button" class="chip" data-payload="public.txt">Normal: public.txt</button>
-              <button type="button" class="chip chip-danger" data-payload="../lab-secret/secret.txt">Traversal: ../lab-secret/secret.txt</button>
-              <button type="button" class="chip chip-danger" data-payload="../lab-secret/lab-note.txt">Traversal: ../lab-secret/lab-note.txt</button>
-              <button type="button" class="chip chip-warn" data-payload="..\lab-secret\secret.txt">Backslash: ..\lab-secret\secret.txt</button>
-              <button type="button" class="chip" data-payload="public-001" data-for-mode="path">Valid ID: public-001</button>
-              <button type="button" class="chip chip-warn" data-payload="secret-001" data-for-mode="path">Unknown ID: secret-001</button>
+            <div class="field field-grow">
+              <label for="payload-input" id="payload-label">Parameter <code>?file=</code></label>
+              <div class="input-row">
+                <input
+                  type="text"
+                  id="payload-input"
+                  value="public.txt"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="e.g. public.txt or ../lab-secret/secret.txt"
+                >
+                <button type="submit" class="btn btn-primary">Run</button>
+                <button type="button" class="btn btn-outline" id="compare-btn">Compare All 4</button>
+              </div>
             </div>
           </div>
 
-          <div class="action-bar">
-            <button type="button" class="btn btn-secondary" id="compare-btn">Compare Across All 4 Endpoints</button>
-            <a href="/download?file=public.txt" id="direct-link" class="btn btn-ghost" target="_blank" rel="noopener">Open / Download Directly ↗</a>
+          <div class="quick-links">
+            <span class="muted">HTTP preview:</span>
+            <code id="request-line">GET /download?file=public.txt HTTP/1.1</code>
+            <button type="button" class="link-btn" id="copy-http-btn">Copy Burp Request</button>
+            <a href="/download?file=public.txt" id="direct-link" class="link-btn" target="_blank" rel="noopener">Open Direct ↗</a>
           </div>
         </form>
-      </section>
 
-      <section class="card panel-inspector" aria-label="HTTP response inspector">
-        <div class="panel-head inspector-head">
-          <div>
-            <h2>Response Inspector</h2>
-            <p class="card-desc">Live HTTP response from Flask along with Burp Suite Repeater request format.</p>
+        <div class="result-panel">
+          <div class="result-bar">
+            <span id="security-verdict" class="verdict">Select a payload below or enter your own and click Run.</span>
+            <span class="muted" id="response-meta">URL: /download?file=public.txt</span>
           </div>
-          <span class="http-badge badge-neutral" id="status-badge">READY</span>
+          <pre id="response-body" class="code-output">Response output will appear here...</pre>
         </div>
 
-        <div class="request-preview">
-          <div class="box-label">
-            <span>HTTP Request</span>
-            <button type="button" class="copy-btn" id="copy-http-btn">Copy</button>
+        <div id="matrix-wrapper" class="matrix-wrapper" hidden>
+          <div class="matrix-header">
+            <strong>Comparison across all 4 endpoints</strong>
+            <span class="muted" id="matrix-payload-label"></span>
           </div>
-          <pre id="raw-request">GET /download?file=public.txt HTTP/1.1
-Host: 127.0.0.1:5000
-Connection: close</pre>
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Endpoint</th>
+                <th>Status</th>
+                <th>Outcome</th>
+                <th>Output Preview</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
         </div>
-
-        <div class="response-meta" id="response-meta">
-          <div><span>Target URL</span><code id="meta-url">/download?file=public.txt</code></div>
-          <div><span>Content-Type</span><code id="meta-type">—</code></div>
-          <div><span>Content-Disposition</span><code id="meta-disp">—</code></div>
-          <div><span>Latency</span><code id="meta-time">—</code></div>
-        </div>
-
-        <div class="response-body-box">
-          <div class="box-label">
-            <span>Response Body / Error Detail</span>
-            <span id="security-verdict" class="verdict-text">Send a request to inspect behavior</span>
-          </div>
-          <pre id="response-body">Click "Send Request" or choose a preset payload to test the selected endpoint.</pre>
-        </div>
-      </section>
-    </main>
-
-    <section class="card comparison-section" aria-label="All endpoints comparison">
-      <div class="panel-head">
-        <div>
-          <h2>Side-by-Side Endpoint Matrix</h2>
-          <p class="card-desc">Test the current input against every route in <code>app.py</code> simultaneously to demonstrate defense-in-depth.</p>
-        </div>
-        <span class="meta-label" id="matrix-payload-label">Payload: <code>public.txt</code></span>
       </div>
+    </section>
+
+    <section class="section">
+      <h2>2. Endpoint Cheatsheet (Code vs. Behavior)</h2>
+      <p class="section-desc">How each route in <code>app.py</code> resolves user input and why only the protected endpoints keep files inside <code>uploads/</code>.</p>
+
       <div class="table-wrap">
-        <table class="matrix-table">
+        <table class="clean-table">
           <thead>
             <tr>
               <th>Endpoint</th>
-              <th>Defense Mechanism</th>
-              <th>HTTP Status</th>
-              <th>Outcome</th>
-              <th>Preview</th>
+              <th>Backend Logic</th>
+              <th>Security Behavior</th>
+              <th>Quick Test</th>
             </tr>
           </thead>
-          <tbody id="matrix-body">
+          <tbody>
             <tr>
-              <td><code>GET /download?file=...</code></td>
-              <td>None (<code>(UPLOAD_DIR / filename).resolve()</code>)</td>
-              <td><span class="http-badge badge-neutral">—</span></td>
-              <td>Not run</td>
-              <td class="preview-cell">—</td>
+              <td>
+                <code>GET /download?file=...</code><br>
+                <span class="badge badge-danger">Vulnerable</span>
+              </td>
+              <td><code>(UPLOAD_DIR / filename).resolve()</code></td>
+              <td>Joins user input directly and resolves symlinks/<code>..</code> without checking if the target stays inside <code>uploads/</code>.</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/download" data-payload="../lab-secret/secret.txt">Try Attack</button>
+              </td>
             </tr>
             <tr>
-              <td><code>GET /safe-download?file=...</code></td>
-              <td><code>is_unsafe_filename()</code> + <code>relative_to(root)</code></td>
-              <td><span class="http-badge badge-neutral">—</span></td>
-              <td>Not run</td>
-              <td class="preview-cell">—</td>
+              <td>
+                <code>GET /safe-download?file=...</code><br>
+                <span class="badge badge-safe">Fix 1 + Fix 4</span>
+              </td>
+              <td><code>is_unsafe_filename()</code> + <code>target.relative_to(root)</code></td>
+              <td>Rejects <code>..</code>, leading <code>/</code>, drive prefixes, and null bytes (<code>400</code>); also verifies canonical path stays under <code>UPLOAD_DIR</code> (<code>403</code>).</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/safe-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
+              </td>
             </tr>
             <tr>
-              <td><code>GET /allowlist-download?file=...</code></td>
-              <td><code>ALLOWED_FILES</code> + <code>validate_file_path()</code></td>
-              <td><span class="http-badge badge-neutral">—</span></td>
-              <td>Not run</td>
-              <td class="preview-cell">—</td>
+              <td>
+                <code>GET /allowlist-download?file=...</code><br>
+                <span class="badge badge-safe">Fix 2: Allowlist</span>
+              </td>
+              <td><code>if filename not in ALLOWED_FILES: abort(404)</code></td>
+              <td>Restricts downloads strictly to predefined filenames (<code>public.txt</code>) before running path validation.</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/allowlist-download" data-payload="../lab-secret/secret.txt">Test Defense</button>
+              </td>
             </tr>
             <tr>
-              <td><code>GET /files-by-id/&lt;file_id&gt;</code></td>
-              <td><code>FILE_ID_MAP</code> lookup + <code>relative_to(root)</code></td>
-              <td><span class="http-badge badge-neutral">—</span></td>
-              <td>Not run</td>
-              <td class="preview-cell">—</td>
+              <td>
+                <code>GET /files-by-id/&lt;file_id&gt;</code><br>
+                <span class="badge badge-safe">Fix 3: Indirect ID</span>
+              </td>
+              <td><code>FILE_ID_MAP.get(file_id)</code> + <code>relative_to(root)</code></td>
+              <td>Client never supplies a filename or path—only an opaque server-mapped ID (<code>public-001</code>).</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/files-by-id/" data-payload="public-001">Test Valid ID</button>
+              </td>
             </tr>
           </tbody>
         </table>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>3. Common Payloads Cheatsheet</h2>
+      <p class="section-desc">Click <strong>Run</strong> on any row to execute the payload in the sandbox above or click <strong>Compare</strong> to run it against all 4 routes.</p>
+
+      <div class="table-wrap">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Payload</th>
+              <th>Technique / Purpose</th>
+              <th>Expected Result</th>
+              <th>Practice</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>public.txt</code></td>
+              <td>Baseline legitimate filename inside <code>uploads/</code></td>
+              <td><code>200 OK</code> on query endpoints</td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/download" data-payload="public.txt">Run</button>
+                <button type="button" class="btn btn-sm btn-ghost compare-row-btn" data-payload="public.txt">Compare</button>
+              </td>
+            </tr>
+            <tr>
+              <td><code>../lab-secret/secret.txt</code></td>
+              <td>Basic Unix relative traversal escaping <code>uploads/</code></td>
+              <td><code>200</code> on <code>/download</code> · Blocked (<code>400</code>/<code>404</code>) on protected routes</td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/download" data-payload="../lab-secret/secret.txt">Run</button>
+                <button type="button" class="btn btn-sm btn-ghost compare-row-btn" data-payload="../lab-secret/secret.txt">Compare</button>
+              </td>
+            </tr>
+            <tr>
+              <td><code>../lab-secret/lab-note.txt</code></td>
+              <td>Reads sibling training note outside web file root</td>
+              <td><code>200</code> on <code>/download</code> · Blocked (<code>400</code>/<code>404</code>) on protected routes</td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/download" data-payload="../lab-secret/lab-note.txt">Run</button>
+                <button type="button" class="btn btn-sm btn-ghost compare-row-btn" data-payload="../lab-secret/lab-note.txt">Compare</button>
+              </td>
+            </tr>
+            <tr>
+              <td><code>..\lab-secret\secret.txt</code></td>
+              <td>Windows backslash separator bypass attempt</td>
+              <td>Normalized &amp; rejected (<code>400</code>) by <code>is_unsafe_filename()</code></td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/safe-download" data-payload="..\lab-secret\secret.txt">Run</button>
+                <button type="button" class="btn btn-sm btn-ghost compare-row-btn" data-payload="..\lab-secret\secret.txt">Compare</button>
+              </td>
+            </tr>
+            <tr>
+              <td><code>/etc/passwd</code></td>
+              <td>Absolute path injection attempt</td>
+              <td>Rejected (<code>400</code>) by leading-slash check in <code>is_unsafe_filename()</code></td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/safe-download" data-payload="/etc/passwd">Run</button>
+                <button type="button" class="btn btn-sm btn-ghost compare-row-btn" data-payload="/etc/passwd">Compare</button>
+              </td>
+            </tr>
+            <tr>
+              <td><code>public-001</code> / <code>secret-001</code></td>
+              <td>Indirect object reference lookup via <code>FILE_ID_MAP</code></td>
+              <td><code>200</code> for <code>public-001</code> · <code>404 Unknown file ID</code> otherwise</td>
+              <td class="btn-cell">
+                <button type="button" class="btn btn-sm btn-outline try-btn" data-endpoint="/files-by-id/" data-payload="public-001">Valid</button>
+                <button type="button" class="btn btn-sm btn-ghost try-btn" data-endpoint="/files-by-id/" data-payload="secret-001">Invalid</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>4. Defense Summary Checklist</h2>
+      <div class="checklist-grid">
+        <div class="check-item">
+          <strong>1. Prefer Indirect File IDs</strong>
+          <p>Map opaque IDs on the server (<code>FILE_ID_MAP</code>) instead of letting clients pass file paths.</p>
+        </div>
+        <div class="check-item">
+          <strong>2. Enforce Strict Allowlists</strong>
+          <p>If filenames must be accepted, check membership against a known-good set (<code>ALLOWED_FILES</code>).</p>
+        </div>
+        <div class="check-item">
+          <strong>3. Canonicalize &amp; Verify Boundary</strong>
+          <p>Resolve the absolute path with <code>.resolve()</code> and confirm containment via <code>target.relative_to(root)</code>.</p>
+        </div>
+        <div class="check-item">
+          <strong>4. Reject Unsafe Sequences Early</strong>
+          <p>Normalize backslashes and block <code>..</code>, leading <code>/</code>, drive letters, and null bytes before filesystem access.</p>
+        </div>
       </div>
     </section>
   </div>
